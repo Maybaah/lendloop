@@ -1,0 +1,130 @@
+{
+  "name": "LendLoop – Error handler",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "bcf24f50-2cac-4298-94ee-d88a6e2fb783",
+      "name": "On workflow error",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const e = $input.first().json;\nconst report = {\n  action: \"workflow.error\",\n  executionId: String(e.execution?.id ?? \"trigger-\" + (e.trigger?.error?.timestamp ?? Date.now())),\n  workflowName: String(e.workflow?.name ?? \"unknown workflow\").slice(0, 100),\n  message: String(e.execution?.error?.message ?? e.trigger?.error?.message ?? \"unknown error\").slice(0, 300),\n  lastNode: e.execution?.lastNodeExecuted ?? null,\n};\n// Visible in the n8n container logs as well as in the app's admin view.\nconsole.error(\"[lendloop] workflow failed\", JSON.stringify(report));\nconst timestamp = Math.floor(Date.now() / 1000).toString();\nconst body = JSON.stringify(report);\nreturn [{ json: { timestamp, body, signedContent: timestamp + \".\" + body } }];"
+      },
+      "id": "794aa6e1-4522-4985-b975-d91b042aacd2",
+      "name": "Build error report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "action": "hmac",
+        "type": "SHA256",
+        "value": "={{ $json.signedContent }}",
+        "dataPropertyName": "signature",
+        "secret": "={{ $env.N8N_TO_CONVEX_HMAC_SECRET }}",
+        "encoding": "hex"
+      },
+      "id": "e31aaa7a-fbe2-4bda-bf85-a778126d7576",
+      "name": "Sign report",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 1,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.LENDLOOP_CONVEX_SITE_URL }}/n8n/workflow-error",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-LendLoop-Timestamp",
+              "value": "={{ $json.timestamp }}"
+            },
+            {
+              "name": "X-LendLoop-Signature",
+              "value": "=v1={{ $json.signature }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.body }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "id": "c0ab07be-8aee-4702-8e53-8f97b1274e8b",
+      "name": "Record error in Convex",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "On workflow error": {
+      "main": [
+        [
+          {
+            "node": "Build error report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build error report": {
+      "main": [
+        [
+          {
+            "node": "Sign report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sign report": {
+      "main": [
+        [
+          {
+            "node": "Record error in Convex",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": true,
+    "saveExecutionProgress": true
+  },
+  "id": "LLerrorHandler01",
+  "tags": []
+}

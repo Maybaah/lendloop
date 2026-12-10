@@ -1,0 +1,38 @@
+name: lendloop-n8n
+
+services:
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:${N8N_VERSION:-latest}
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5678:5678"
+    environment:
+      N8N_HOST: localhost
+      N8N_PORT: "5678"
+      N8N_PROTOCOL: http
+      WEBHOOK_URL: http://localhost:5678/
+      N8N_SECURE_COOKIE: "false"
+      GENERIC_TIMEZONE: ${GENERIC_TIMEZONE:-Europe/Warsaw}
+      TZ: ${GENERIC_TIMEZONE:-Europe/Warsaw}
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:?set N8N_ENCRYPTION_KEY in n8n/.env}
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      N8N_PERSONALIZATION_ENABLED: "false"
+      N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS: "true"
+      # Workflows read the HMAC secrets and Convex URL with $env, so they never
+      # appear in exported workflow JSON. Anyone who can edit workflows on this
+      # instance can read them; see the README for the production alternative.
+      N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"
+      CONVEX_TO_N8N_HMAC_SECRET: ${CONVEX_TO_N8N_HMAC_SECRET:?set CONVEX_TO_N8N_HMAC_SECRET in n8n/.env}
+      N8N_TO_CONVEX_HMAC_SECRET: ${N8N_TO_CONVEX_HMAC_SECRET:?set N8N_TO_CONVEX_HMAC_SECRET in n8n/.env}
+      LENDLOOP_CONVEX_SITE_URL: ${LENDLOOP_CONVEX_SITE_URL:?set LENDLOOP_CONVEX_SITE_URL in n8n/.env}
+      LENDLOOP_SIMULATE_REMINDER_FAILURE: ${LENDLOOP_SIMULATE_REMINDER_FAILURE:-false}
+      EXECUTIONS_DATA_PRUNE: "true"
+      EXECUTIONS_DATA_MAX_AGE: "336"
+    volumes:
+      - n8n_data:/home/node/.n8n
+      - ./workflows:/workflows:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+volumes:
+  n8n_data:

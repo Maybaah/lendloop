@@ -1,0 +1,328 @@
+{
+  "name": "LendLoop – Request notification",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "lendloop-loan-events",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "25c98cbd-3eee-43c8-8e24-03655915f58a",
+      "name": "Loan event webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "5b0f3b1e-8f0c-4d0e-9c43-1e6f3a7d2c11"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Convex signs \"<timestamp>.<JSON.stringify(payload)>\". Re-serialising the parsed\n// body with JSON.stringify reproduces those bytes exactly for this payload shape\n// (plain strings, no numeric keys), so we verify against it.\nconst req = $input.first().json;\nconst headers = req.headers ?? {};\nconst timestamp = String(headers[\"x-lendloop-timestamp\"] ?? \"\");\nconst received = String(headers[\"x-lendloop-signature\"] ?? \"\");\nconst eventId = String(headers[\"x-lendloop-event-id\"] ?? \"\");\nconst now = Math.floor(Date.now() / 1000);\nconst fresh = /^\\d{1,12}$/.test(timestamp) && Math.abs(now - Number(timestamp)) <= 300;\nconst rawBody = JSON.stringify(req.body ?? {});\nreturn [{ json: { timestamp, received, eventId, fresh, event: req.body ?? null, signedContent: timestamp + \".\" + rawBody } }];"
+      },
+      "id": "cded4bbd-0522-431b-83f2-602f92ea7e6d",
+      "name": "Prepare verification",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "action": "hmac",
+        "type": "SHA256",
+        "value": "={{ $json.signedContent }}",
+        "dataPropertyName": "signature",
+        "secret": "={{ $env.CONVEX_TO_N8N_HMAC_SECRET }}",
+        "encoding": "hex"
+      },
+      "id": "78518924-1f8f-460b-8b84-6c22d1141f3b",
+      "name": "Compute expected signature",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 1,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const item = $input.first().json;\nconst expected = \"v1=\" + item.signature;\nlet diff = expected.length ^ item.received.length;\nfor (let i = 0; i < expected.length; i++) {\n  diff |= expected.charCodeAt(i) ^ (item.received.charCodeAt(i) || 0);\n}\nconst valid = item.fresh && diff === 0 && item.event?.eventId === item.eventId;\nconst seen = $getWorkflowStaticData(\"global\").seenEventIds ?? [];\nreturn [{\n  json: {\n    valid,\n    duplicate: valid && seen.includes(item.eventId),\n    eventId: item.eventId,\n    // Drop the payload entirely when the request is not authentic.\n    event: valid ? item.event : null,\n  },\n}];"
+      },
+      "id": "2020368b-f501-4173-b140-020b9a88b3ca",
+      "name": "Check signature",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "97235148-f041-476d-91b3-04c25b296b97",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "961e1e0e-50ba-412f-8bdd-176b39ee1a74",
+      "name": "Signature valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        880,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "987adab3-c8d2-486d-a77f-0ad9d46b7b65",
+              "leftValue": "={{ $json.duplicate }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "cdb901fc-3cf3-45e1-be67-ad8a51091339",
+      "name": "Already delivered?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"error\": \"invalid signature\" } }}",
+        "options": {
+          "responseCode": 401
+        }
+      },
+      "id": "461a1830-1843-43f1-8476-2068ec20f704",
+      "name": "Reject (401)",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1100,
+        140
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"status\": \"duplicate\", \"eventId\": $json.eventId } }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "d0e034d4-4ca5-427a-b54c-d452a6820793",
+      "name": "Acknowledge duplicate",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1320,
+        -200
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Mock channel: the message is written to the execution log and n8n stdout.\n// Swap this node for Email / Slack / Discord; it only needs recipient + text.\nconst { eventId, event } = $input.first().json;\nconst { recipient, loan, eventType } = event;\nconst dates = loan.startDate === loan.endDate ? loan.startDate : loan.startDate + \" to \" + loan.endDate;\nconst messages = {\n  \"loan.requested\": [\"New borrow request\", \"A neighbor asked to borrow your \" + loan.toolName + \" (\" + dates + \"). Approve or decline it under Incoming requests.\"],\n  \"loan.approved\": [\"Request approved\", \"Your request to borrow \" + loan.toolName + \" (\" + dates + \") was approved.\"],\n  \"loan.declined\": [\"Request declined\", \"Your request to borrow \" + loan.toolName + \" (\" + dates + \") was declined.\"],\n  \"loan.cancelled\": [\"Request cancelled\", \"A request to borrow your \" + loan.toolName + \" (\" + dates + \") was cancelled.\"],\n  \"loan.returned\": [\"Return confirmed\", \"Thanks for returning \" + loan.toolName + \".\"],\n};\nconst [subject, text] = messages[eventType] ?? [\"LendLoop update\", \"There is an update on \" + loan.toolName + \".\"];\nconst notification = {\n  channel: \"mock\",\n  to: recipient.email ?? \"user:\" + recipient.id,\n  subject,\n  text: \"Hi \" + recipient.name + \", \" + text,\n};\nconsole.log(\"[lendloop] notification\", JSON.stringify({ eventId, eventType, ...notification }));\nreturn [{ json: { eventId, eventType, notification } }];"
+      },
+      "id": "fd063d3f-3036-46b2-8a18-8b66d4c48b6a",
+      "name": "Send notification (mock)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "jsCode": "// Idempotency on the receiving side: Convex retries until it gets a 2xx, so a\n// redelivered event must not notify twice. Static data persists for active workflows.\nconst data = $getWorkflowStaticData(\"global\");\nconst seen = data.seenEventIds ?? [];\nconst { eventId } = $input.first().json;\nif (!seen.includes(eventId)) seen.push(eventId);\ndata.seenEventIds = seen.slice(-1000);\nreturn $input.all();"
+      },
+      "id": "5ba6defb-5c05-45dd-bac3-1d482e671e90",
+      "name": "Remember event id",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"status\": \"notified\", \"eventId\": $json.eventId } }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "4a459468-d474-4379-a4a0-12e95823dd86",
+      "name": "Acknowledge (200)",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1760,
+        0
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Loan event webhook": {
+      "main": [
+        [
+          {
+            "node": "Prepare verification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare verification": {
+      "main": [
+        [
+          {
+            "node": "Compute expected signature",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compute expected signature": {
+      "main": [
+        [
+          {
+            "node": "Check signature",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check signature": {
+      "main": [
+        [
+          {
+            "node": "Signature valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Signature valid?": {
+      "main": [
+        [
+          {
+            "node": "Already delivered?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reject (401)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Already delivered?": {
+      "main": [
+        [
+          {
+            "node": "Acknowledge duplicate",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send notification (mock)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send notification (mock)": {
+      "main": [
+        [
+          {
+            "node": "Remember event id",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Remember event id": {
+      "main": [
+        [
+          {
+            "node": "Acknowledge (200)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": true,
+    "saveExecutionProgress": true,
+    "errorWorkflow": "LLerrorHandler01"
+  },
+  "id": "LLloanEvents0001",
+  "tags": []
+}
