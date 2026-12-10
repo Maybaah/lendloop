@@ -95,7 +95,7 @@ npx convex run users:setRole '{"email":"you@example.com","role":"admin"}'
 cd n8n
 cp .env.example .env        # fill in the secrets, see comments in the file
 docker compose up -d
-docker compose exec n8n n8n import:workflow --separate --input=/workflows
+node setup.mjs              # imports 2 encrypted credentials + 3 workflows
 ```
 
 Then open http://localhost:5678, create the n8n owner account, and **activate**
@@ -113,8 +113,7 @@ npx convex env set N8N_TO_CONVEX_HMAC_SECRET <value from n8n/.env>
 To try the reminder flow without waiting a day: create a loan, approve it, then move its
 `endDate` into the past in the Convex dashboard (Data → loans) and click **Execute workflow**
 on *Overdue reminders* (it has a manual trigger next to the schedule). Set
-`LENDLOOP_SIMULATE_REMINDER_FAILURE=true` in `n8n/.env` (and `docker compose up -d` again) to see
-the failure path: the loan shows "Overdue reminder – failed", the run is marked failed, and the
+`simulateReminderFailure: true` in that workflow's **Config** node to see the failure path: the loan shows "Overdue reminder – failed", the run is marked failed, and the
 error workflow records it in the admin view.
 
 ## Environment variables
@@ -129,12 +128,18 @@ error workflow records it in the admin view.
 | `N8N_REQUEST_WEBHOOK_URL` | Convex env | n8n webhook for loan events (optional) |
 | `CONVEX_TO_N8N_HMAC_SECRET` | Convex env + `n8n/.env` | Convex signs loan events, n8n verifies |
 | `N8N_TO_CONVEX_HMAC_SECRET` | Convex env + `n8n/.env` | n8n signs calls to Convex, Convex verifies |
-| `LENDLOOP_CONVEX_SITE_URL` | `n8n/.env` | Convex HTTP actions URL (`…convex.site`, or `http://host.docker.internal:3211` for local Convex) |
+| `LENDLOOP_CONVEX_SITE_URL` | `n8n/.env` | Convex HTTP actions URL (`…convex.site`, or `http://host.docker.internal:3211` for local Convex); `setup.mjs` writes it into the workflows' Config nodes |
 | `N8N_ENCRYPTION_KEY` | `n8n/.env` | Encrypts n8n's stored credentials |
+
+The two HMAC secrets in `n8n/.env` are only read by `n8n/setup.mjs`, which pipes them into
+`n8n import:credentials`. Inside n8n they exist only as encrypted **Crypto** credentials used by
+the signing nodes; they are not in the container's environment, and `$env` access from
+workflows stays blocked (`N8N_BLOCK_ENV_ACCESS_IN_NODE=true`).
 
 Convex variables are declared in `convex/convex.config.ts`, so a deploy fails early if
 `CLERK_JWT_ISSUER_DOMAIN` is missing. No secret is committed: `.env*` files are git-ignored
-except the two `.env.example` templates, and the workflow JSON reads secrets via `$env`.
+except the two `.env.example` templates, and the exported workflows reference credentials by id
+only.
 
 ## Architecture
 
@@ -169,7 +174,8 @@ convex/
   *.test.ts          convex-test suites
 n8n/
   docker-compose.yml, .env.example
-  workflows/*.json   exported workflows (no secrets)
+  setup.mjs          imports credentials (encrypted by n8n) and workflows
+  workflows/*.json   exported workflows (no secrets, credentials referenced by id)
 ```
 
 **Data model.** `users` (Clerk subject, display name, email, role, trustedLender), `tools`
@@ -252,8 +258,9 @@ X-LendLoop-Signature: v1=<hex HMAC-SHA256(secret, "<timestamp>.<raw body>")>
   error details (status codes, network errors) are only returned to admins.
 - **Headers.** `X-Frame-Options: DENY`, `nosniff`, strict referrer policy, restrictive
   permissions policy, no `X-Powered-By`.
-- **Secrets.** Only in `.env.local`, Convex environment variables and `n8n/.env`; exported
-  workflows reference them as `$env.*`. n8n binds to `127.0.0.1` only.
+- **Secrets.** Only in `.env.local`, Convex environment variables and n8n's encrypted
+  credential store. Exported workflows reference credentials by id; workflow expressions cannot
+  read environment variables. n8n binds to `127.0.0.1` only.
 
 ## Data minimization
 
@@ -290,10 +297,10 @@ idempotent write-backs, the signed minimal notification payload, retry-then-fail
 - **Hosting.** Deploy the app to Vercel with a Convex production deployment and a Clerk
   production instance on a custom domain; n8n on a managed instance or a container behind
   HTTPS with Postgres instead of SQLite, queue mode with workers, and backups.
-- **Secrets in n8n.** Move the HMAC secrets from `$env` (readable by anyone who can edit
-  workflows) into an external secrets store (n8n Enterprise external secrets, or Vault / AWS
-  Secrets Manager) and turn `N8N_BLOCK_ENV_ACCESS_IN_NODE` back on. Add key ids to the
-  signature header so secrets can be rotated with an overlap window.
+- **Secrets and rotation.** Back n8n credentials with an external secrets store (n8n external
+  secrets, Vault or AWS Secrets Manager) and add a key id to the signature header so each
+  secret can be rotated with an overlap window. Limit who can edit workflows, since an editor
+  can use a credential even without seeing it.
 - **Raw-body verification in n8n** (Webhook "Raw body" option) instead of re-serializing JSON,
   so the check holds for any payload shape. Use Convex's Workpool / Action Retrier components
   for delivery once volume grows, and a durable dedupe store (Redis or Postgres) in place of

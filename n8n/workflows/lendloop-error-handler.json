@@ -3,7 +3,7 @@
   "nodes": [
     {
       "parameters": {},
-      "id": "bcf24f50-2cac-4298-94ee-d88a6e2fb783",
+      "id": "a383ba32-c2b9-4889-aadb-ba4cd50b10c5",
       "name": "On workflow error",
       "type": "n8n-nodes-base.errorTrigger",
       "typeVersion": 1,
@@ -14,10 +14,10 @@
     },
     {
       "parameters": {
-        "jsCode": "const e = $input.first().json;\nconst report = {\n  action: \"workflow.error\",\n  executionId: String(e.execution?.id ?? \"trigger-\" + (e.trigger?.error?.timestamp ?? Date.now())),\n  workflowName: String(e.workflow?.name ?? \"unknown workflow\").slice(0, 100),\n  message: String(e.execution?.error?.message ?? e.trigger?.error?.message ?? \"unknown error\").slice(0, 300),\n  lastNode: e.execution?.lastNodeExecuted ?? null,\n};\n// Visible in the n8n container logs as well as in the app's admin view.\nconsole.error(\"[lendloop] workflow failed\", JSON.stringify(report));\nconst timestamp = Math.floor(Date.now() / 1000).toString();\nconst body = JSON.stringify(report);\nreturn [{ json: { timestamp, body, signedContent: timestamp + \".\" + body } }];"
+        "jsCode": "// Non-secret settings. setup.mjs rewrites convexSiteUrl from n8n/.env on import.\nreturn [{ json: { convexSiteUrl: \"http://host.docker.internal:3211\" } }];"
       },
-      "id": "794aa6e1-4522-4985-b975-d91b042aacd2",
-      "name": "Build error report",
+      "id": "5dc8fcd3-2e4b-4641-b57a-7c37c21e521f",
+      "name": "Config",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
@@ -27,17 +27,12 @@
     },
     {
       "parameters": {
-        "action": "hmac",
-        "type": "SHA256",
-        "value": "={{ $json.signedContent }}",
-        "dataPropertyName": "signature",
-        "secret": "={{ $env.N8N_TO_CONVEX_HMAC_SECRET }}",
-        "encoding": "hex"
+        "jsCode": "const e = $(\"On workflow error\").first().json;\nconst report = {\n  action: \"workflow.error\",\n  executionId: String(e.execution?.id ?? \"trigger-\" + (e.trigger?.error?.timestamp ?? Date.now())),\n  workflowName: String(e.workflow?.name ?? \"unknown workflow\").slice(0, 100),\n  message: String(e.execution?.error?.message ?? e.trigger?.error?.message ?? \"unknown error\").slice(0, 300),\n  lastNode: e.execution?.lastNodeExecuted ?? null,\n};\n// Visible in the n8n container logs as well as in the app's admin view.\nconsole.error(\"[lendloop] workflow failed\", JSON.stringify(report));\nconst timestamp = Math.floor(Date.now() / 1000).toString();\nconst body = JSON.stringify(report);\nreturn [{ json: { timestamp, body, signedContent: timestamp + \".\" + body } }];"
       },
-      "id": "e31aaa7a-fbe2-4bda-bf85-a778126d7576",
-      "name": "Sign report",
-      "type": "n8n-nodes-base.crypto",
-      "typeVersion": 1,
+      "id": "f2f1d322-dc7a-43ac-9109-e2c36992d351",
+      "name": "Build error report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
       "position": [
         440,
         0
@@ -45,8 +40,31 @@
     },
     {
       "parameters": {
+        "action": "hmac",
+        "type": "SHA256",
+        "value": "={{ $json.signedContent }}",
+        "dataPropertyName": "signature",
+        "encoding": "hex"
+      },
+      "id": "b5744bad-9e74-4a9e-9e95-b13756bd4def",
+      "name": "Sign report",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ],
+      "credentials": {
+        "crypto": {
+          "id": "LLhmacN8n2Convex",
+          "name": "LendLoop HMAC (n8n to Convex)"
+        }
+      }
+    },
+    {
+      "parameters": {
         "method": "POST",
-        "url": "={{ $env.LENDLOOP_CONVEX_SITE_URL }}/n8n/workflow-error",
+        "url": "={{ $(\"Config\").first().json.convexSiteUrl }}/n8n/workflow-error",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
@@ -68,12 +86,12 @@
           "timeout": 10000
         }
       },
-      "id": "c0ab07be-8aee-4702-8e53-8f97b1274e8b",
+      "id": "003efb7c-8884-43cb-ab11-2ad045893670",
       "name": "Record error in Convex",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        660,
+        880,
         0
       ],
       "retryOnFail": true,
@@ -84,6 +102,17 @@
   "pinData": {},
   "connections": {
     "On workflow error": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
       "main": [
         [
           {
