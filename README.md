@@ -54,6 +54,9 @@ cp .env.example .env.local
 3. Open **Integrations → Convex** (or *Configure → JWT templates → New → Convex*) and activate
    it. This creates a JWT template named `convex`. Copy the **Frontend API URL**
    (`https://<something>.clerk.accounts.dev`); it is the `CLERK_JWT_ISSUER_DOMAIN` below.
+4. Make sure the `convex` JWT template's claims include the user's first name and email, which
+   LendLoop stores as the display name and notification address:
+   `"given_name": "{{user.first_name}}", "email": "{{user.primary_email_address}}"`.
 
 ### 3. Convex
 
