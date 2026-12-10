@@ -28,12 +28,12 @@ function validateRange(startDate: string, endDate: string) {
   }
 }
 
-async function present(ctx: QueryCtx, loan: Doc<"loans">, today: string) {
+async function present(ctx: QueryCtx, loan: Doc<"loans">, today: string, includeDetail = false) {
   const [tool, owner, borrower, activity] = await Promise.all([
     ctx.db.get(loan.toolId),
     ctx.db.get(loan.ownerId),
     ctx.db.get(loan.borrowerId),
-    recentActivity(ctx, loan._id),
+    recentActivity(ctx, loan._id, includeDetail),
   ]);
   return {
     _id: loan._id,
@@ -186,6 +186,6 @@ export const listAllForAdmin = query({
     await requireAdmin(ctx);
     const loans = await ctx.db.query("loans").order("desc").take(200);
     const today = todayUtc();
-    return await Promise.all(loans.map((l) => present(ctx, l, today)));
+    return await Promise.all(loans.map((l) => present(ctx, l, today, true)));
   },
 });

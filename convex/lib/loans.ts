@@ -32,7 +32,7 @@ export function availabilityFrom(
   return { status: onLoan ? "on_loan" : "available", bookedRanges };
 }
 
-export async function recentActivity(ctx: QueryCtx, loanId: Id<"loans">) {
+export async function recentActivity(ctx: QueryCtx, loanId: Id<"loans">, includeDetail: boolean) {
   const events = await ctx.db
     .query("automationEvents")
     .withIndex("by_loan", (q) => q.eq("loanId", loanId))
@@ -44,7 +44,7 @@ export async function recentActivity(ctx: QueryCtx, loanId: Id<"loans">) {
     eventType: e.eventType ?? null,
     status: e.status,
     attempts: e.attempts,
-    detail: e.detail ?? null,
+    detail: includeDetail ? e.detail ?? null : null,
     at: e.updatedAt,
   }));
 }
