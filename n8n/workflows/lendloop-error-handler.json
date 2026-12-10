@@ -3,7 +3,7 @@
   "nodes": [
     {
       "parameters": {},
-      "id": "a383ba32-c2b9-4889-aadb-ba4cd50b10c5",
+      "id": "6efa22d2-f5f6-4afd-bc81-b0d048104132",
       "name": "On workflow error",
       "type": "n8n-nodes-base.errorTrigger",
       "typeVersion": 1,
@@ -16,7 +16,7 @@
       "parameters": {
         "jsCode": "// Non-secret settings. setup.mjs rewrites convexSiteUrl from n8n/.env on import.\nreturn [{ json: { convexSiteUrl: \"http://host.docker.internal:3211\" } }];"
       },
-      "id": "5dc8fcd3-2e4b-4641-b57a-7c37c21e521f",
+      "id": "d4e2612d-fb04-4b6f-ad5c-67750c02565a",
       "name": "Config",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -29,7 +29,7 @@
       "parameters": {
         "jsCode": "const e = $(\"On workflow error\").first().json;\nconst report = {\n  action: \"workflow.error\",\n  executionId: String(e.execution?.id ?? \"trigger-\" + (e.trigger?.error?.timestamp ?? Date.now())),\n  workflowName: String(e.workflow?.name ?? \"unknown workflow\").slice(0, 100),\n  message: String(e.execution?.error?.message ?? e.trigger?.error?.message ?? \"unknown error\").slice(0, 300),\n  lastNode: e.execution?.lastNodeExecuted ?? null,\n};\n// Visible in the n8n container logs as well as in the app's admin view.\nconsole.error(\"[lendloop] workflow failed\", JSON.stringify(report));\nconst timestamp = Math.floor(Date.now() / 1000).toString();\nconst body = JSON.stringify(report);\nreturn [{ json: { timestamp, body, signedContent: timestamp + \".\" + body } }];"
       },
-      "id": "f2f1d322-dc7a-43ac-9109-e2c36992d351",
+      "id": "ba955a3e-c77f-434f-b130-ce95eb910fff",
       "name": "Build error report",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -46,7 +46,7 @@
         "dataPropertyName": "signature",
         "encoding": "hex"
       },
-      "id": "b5744bad-9e74-4a9e-9e95-b13756bd4def",
+      "id": "6817a7b4-1b5b-4568-b0c5-24382e6d12e1",
       "name": "Sign report",
       "type": "n8n-nodes-base.crypto",
       "typeVersion": 2,
@@ -86,7 +86,7 @@
           "timeout": 10000
         }
       },
-      "id": "003efb7c-8884-43cb-ab11-2ad045893670",
+      "id": "6f869675-579e-4f46-a8b8-6cdad28e0a26",
       "name": "Record error in Convex",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,

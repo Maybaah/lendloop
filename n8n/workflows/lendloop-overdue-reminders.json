@@ -12,7 +12,7 @@
           ]
         }
       },
-      "id": "7961afa8-001d-483c-975c-130fe0850dc2",
+      "id": "879dec70-0017-4b23-a89d-34346376e588",
       "name": "Every day at 09:00",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
@@ -23,7 +23,7 @@
     },
     {
       "parameters": {},
-      "id": "611ef627-9114-4a1c-a006-42d4238c3af0",
+      "id": "83e18bbc-b973-4767-9714-ec25ccf529ad",
       "name": "Run now",
       "type": "n8n-nodes-base.manualTrigger",
       "typeVersion": 1,
@@ -36,7 +36,7 @@
       "parameters": {
         "jsCode": "// Non-secret settings. setup.mjs rewrites convexSiteUrl from n8n/.env on import.\nreturn [{ json: { convexSiteUrl: \"http://host.docker.internal:3211\", simulateReminderFailure: false } }];"
       },
-      "id": "ff95462a-2ea4-4c0a-bf19-a89a26422131",
+      "id": "5849ecd5-0cc9-4a2e-b6ed-5776faf8fcf5",
       "name": "Config",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -49,7 +49,7 @@
       "parameters": {
         "jsCode": "const timestamp = Math.floor(Date.now() / 1000).toString();\nconst body = JSON.stringify({ action: \"overdue.list\", requestedAt: new Date().toISOString() });\nreturn [{ json: { timestamp, body, signedContent: timestamp + \".\" + body } }];"
       },
-      "id": "8ba4789e-309f-429e-aed5-f6ea47abdb0f",
+      "id": "7efb154c-e1cc-4010-8271-10766c1858ac",
       "name": "Build list request",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -66,7 +66,7 @@
         "dataPropertyName": "signature",
         "encoding": "hex"
       },
-      "id": "dccb5e31-4d14-4589-b3f2-e0d44c8c8cd2",
+      "id": "a87d4fdc-6c36-4323-bec8-aea6ccb44da6",
       "name": "Sign list request",
       "type": "n8n-nodes-base.crypto",
       "typeVersion": 2,
@@ -106,7 +106,7 @@
           "timeout": 10000
         }
       },
-      "id": "c7094130-7954-429a-90ac-bd61d9632dd9",
+      "id": "f5287fae-9f90-4212-a1c6-2dc6546b5ea2",
       "name": "Fetch overdue loans",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -122,7 +122,7 @@
       "parameters": {
         "jsCode": "const { loans = [], asOf } = $input.first().json;\nconsole.log(\"[lendloop] overdue loans as of \" + asOf + \": \" + loans.length);\nreturn loans.map((loan) => ({ json: loan }));"
       },
-      "id": "4a44bdb7-5713-4068-ae36-f8f85d6c895c",
+      "id": "ac62db58-9532-4217-8c93-ddb15065176f",
       "name": "One item per loan",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -135,7 +135,7 @@
       "parameters": {
         "jsCode": "// Mock channel; a per-item try/catch turns a delivery failure into a \"failed\"\n// write-back instead of aborting the whole batch. Set simulateReminderFailure in\n// the Config node to true to exercise the failure path.\nconst simulateFailure = $(\"Config\").first().json.simulateReminderFailure === true;\nreturn $input.all().map(({ json: loan }) => {\n  try {\n    if (simulateFailure) throw new Error(\"simulated delivery failure\");\n    const text = \"Hi \" + loan.borrower.name + \", the \" + loan.toolName + \" you borrowed was due back on \" +\n      loan.endDate + \" (\" + loan.daysOverdue + \" day(s) ago). Please return it or contact the owner.\";\n    console.log(\"[lendloop] reminder\", JSON.stringify({ to: loan.borrower.email ?? \"user:\" + loan.borrower.id, loanId: loan.loanId, text }));\n    return { json: { loanId: loan.loanId, reminderKey: loan.reminderKey, status: \"sent\" } };\n  } catch (error) {\n    return { json: { loanId: loan.loanId, reminderKey: loan.reminderKey, status: \"failed\", detail: String(error.message).slice(0, 200) } };\n  }\n});"
       },
-      "id": "32d43dad-3ae6-484c-a222-e6772c0fdbde",
+      "id": "6859ecac-4400-4b24-bcbe-596a21dd41fa",
       "name": "Send reminder (mock)",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -151,7 +151,7 @@
       "parameters": {
         "jsCode": "// Builds the exact string that is signed: \"<unix seconds>.<raw JSON body>\".\nconst timestamp = Math.floor(Date.now() / 1000).toString();\nreturn $input.all().map((item) => {\n  const body = JSON.stringify({ action: \"reminder.status\", loanId: item.json.loanId, reminderKey: item.json.reminderKey, status: item.json.status, detail: item.json.detail });\n  return { json: { ...item.json, timestamp, body, signedContent: timestamp + \".\" + body } };\n});"
       },
-      "id": "e896a2b1-5479-4fcc-ae54-d4adeb6c78f6",
+      "id": "ad7160a1-887b-4606-a19a-989413547c68",
       "name": "Build write-back",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -168,7 +168,7 @@
         "dataPropertyName": "signature",
         "encoding": "hex"
       },
-      "id": "bc56ecff-9f42-46b1-bf2b-c50838820c9b",
+      "id": "5cb47ea3-b86e-4d95-a1c2-0c526eb72b29",
       "name": "Sign write-back",
       "type": "n8n-nodes-base.crypto",
       "typeVersion": 2,
@@ -208,7 +208,7 @@
           "timeout": 10000
         }
       },
-      "id": "20370ea5-25b3-4b56-a185-0fd71852be20",
+      "id": "63fc0091-77e9-42bf-818e-e00a29e9d7a0",
       "name": "Write reminder status",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -224,7 +224,7 @@
       "parameters": {
         "jsCode": "// Failed reminders are already recorded in Convex (visible on the loan). Throwing\n// here also marks this execution as failed so the error workflow reports it.\nconst results = $(\"Send reminder (mock)\").all().map((i) => i.json);\nconst failed = results.filter((r) => r.status === \"failed\");\nif (failed.length > 0) {\n  throw new Error(failed.length + \" of \" + results.length + \" reminder(s) failed: \" + failed.map((f) => f.loanId).join(\", \"));\n}\nreturn [{ json: { reminded: results.length } }];"
       },
-      "id": "e296ca21-4e91-4a6b-a5f9-5241af0a4e14",
+      "id": "dd0cf172-5f28-4946-9522-d507bbc32977",
       "name": "Fail run if any reminder failed",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,

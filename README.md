@@ -110,9 +110,15 @@ npx convex env set CONVEX_TO_N8N_HMAC_SECRET <value from n8n/.env>
 npx convex env set N8N_TO_CONVEX_HMAC_SECRET <value from n8n/.env>
 ```
 
-To try the reminder flow without waiting a day: create a loan, approve it, then move its
-`endDate` into the past in the Convex dashboard (Data → loans) and click **Execute workflow**
-on *Overdue reminders* (it has a manual trigger next to the schedule). Set
+To try the reminder flow without waiting a day: create and approve a loan, backdate it with
+the internal helper below (copy the loan id from the dashboard's Data → loans), then click
+**Execute workflow** on *Overdue reminders* (it has a manual trigger next to the schedule).
+
+```bash
+npx convex run devtools:backdateLoan '{"loanId":"<loan id>","daysOverdue":2}'
+```
+
+Run it twice: the second run finds nothing, because today's reminder is already recorded. Set
 `simulateReminderFailure: true` in that workflow's **Config** node to see the failure path: the loan shows "Overdue reminder – failed", the run is marked failed, and the
 error workflow records it in the admin view.
 

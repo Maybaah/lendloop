@@ -8,7 +8,7 @@
         "responseMode": "responseNode",
         "options": {}
       },
-      "id": "4ae28cda-f357-4d04-aa55-a0db4d76e661",
+      "id": "f66e6107-c809-4918-8bfc-732a69378eb9",
       "name": "Loan event webhook",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
@@ -22,7 +22,7 @@
       "parameters": {
         "jsCode": "// Convex signs \"<timestamp>.<JSON.stringify(payload)>\". Re-serialising the parsed\n// body with JSON.stringify reproduces those bytes exactly for this payload shape\n// (plain strings, no numeric keys), so we verify against it.\nconst req = $input.first().json;\nconst headers = req.headers ?? {};\nconst timestamp = String(headers[\"x-lendloop-timestamp\"] ?? \"\");\nconst received = String(headers[\"x-lendloop-signature\"] ?? \"\");\nconst eventId = String(headers[\"x-lendloop-event-id\"] ?? \"\");\nconst now = Math.floor(Date.now() / 1000);\nconst fresh = /^\\d{1,12}$/.test(timestamp) && Math.abs(now - Number(timestamp)) <= 300;\nconst rawBody = JSON.stringify(req.body ?? {});\nreturn [{ json: { timestamp, received, eventId, fresh, event: req.body ?? null, signedContent: timestamp + \".\" + rawBody } }];"
       },
-      "id": "1681e42e-5360-40f2-8d60-1fe7b627dc3e",
+      "id": "6dd2c9ca-98c9-4c8b-8b5e-da6ce52a692f",
       "name": "Prepare verification",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -39,7 +39,7 @@
         "dataPropertyName": "signature",
         "encoding": "hex"
       },
-      "id": "c69b8116-7a17-4576-bc05-5d045ec814c9",
+      "id": "81ebc255-616b-468c-946c-2cf678ad81f5",
       "name": "Compute expected signature",
       "type": "n8n-nodes-base.crypto",
       "typeVersion": 2,
@@ -58,7 +58,7 @@
       "parameters": {
         "jsCode": "const item = $input.first().json;\nconst expected = \"v1=\" + item.signature;\nlet diff = expected.length ^ item.received.length;\nfor (let i = 0; i < expected.length; i++) {\n  diff |= expected.charCodeAt(i) ^ (item.received.charCodeAt(i) || 0);\n}\nconst valid = item.fresh && diff === 0 && item.event?.eventId === item.eventId;\nlet seen = [];\ntry {\n  seen = $getWorkflowStaticData(\"global\").seenEventIds ?? [];\n} catch (error) {\n  console.warn(\"[lendloop] static data unavailable, duplicate check skipped\", error.message);\n}\nreturn [{\n  json: {\n    valid,\n    duplicate: valid && seen.includes(item.eventId),\n    eventId: item.eventId,\n    // Drop the payload entirely when the request is not authentic.\n    event: valid ? item.event : null,\n  },\n}];"
       },
-      "id": "c4468513-5895-4bad-a7f3-e79020c4ba78",
+      "id": "49b0b022-26ff-45e8-9a23-c7ec89bc6ee0",
       "name": "Check signature",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -77,7 +77,7 @@
           },
           "conditions": [
             {
-              "id": "cba0fdbb-3602-4f6c-a831-2cb6b63105f4",
+              "id": "8ac78c26-666f-4e64-8113-e37d4bfe8bbf",
               "leftValue": "={{ $json.valid }}",
               "rightValue": "",
               "operator": {
@@ -91,7 +91,7 @@
         },
         "options": {}
       },
-      "id": "4400ec1c-dfd3-451a-b9d8-8375462ba447",
+      "id": "d1de0bee-9f3e-41d0-88b5-6a4892d8d1f9",
       "name": "Signature valid?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
@@ -110,7 +110,7 @@
           },
           "conditions": [
             {
-              "id": "fb3b055c-b774-46f5-a4da-0871a78537af",
+              "id": "db053bec-ac54-4c06-ac97-6660477937f7",
               "leftValue": "={{ $json.duplicate }}",
               "rightValue": "",
               "operator": {
@@ -124,7 +124,7 @@
         },
         "options": {}
       },
-      "id": "163cc87a-1b59-4772-bcc0-2441d9cd73e1",
+      "id": "7c2307cc-3950-4f35-9d0d-b1754b3ac1ba",
       "name": "Already delivered?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
@@ -141,7 +141,7 @@
           "responseCode": 401
         }
       },
-      "id": "2ad14963-5a29-424b-aaf7-02f50fcf160b",
+      "id": "6e08b220-600b-4b0e-af1f-25c51a5420ae",
       "name": "Reject (401)",
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
@@ -158,7 +158,7 @@
           "responseCode": 200
         }
       },
-      "id": "f09f5564-73bb-43ce-86b3-95b25dbf08b1",
+      "id": "fe5fc2d6-090f-43bb-8b0f-d6f6674834f6",
       "name": "Acknowledge duplicate",
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
@@ -169,9 +169,9 @@
     },
     {
       "parameters": {
-        "jsCode": "// Mock channel: the message is written to the execution log and n8n stdout.\n// Swap this node for Email / Slack / Discord; it only needs recipient + text.\nconst { eventId, event } = $input.first().json;\nconst { recipient, loan, eventType } = event;\nconst dates = loan.startDate === loan.endDate ? loan.startDate : loan.startDate + \" to \" + loan.endDate;\nconst messages = {\n  \"loan.requested\": [\"New borrow request\", \"A neighbor asked to borrow your \" + loan.toolName + \" (\" + dates + \"). Approve or decline it under Incoming requests.\"],\n  \"loan.approved\": [\"Request approved\", \"Your request to borrow \" + loan.toolName + \" (\" + dates + \") was approved.\"],\n  \"loan.declined\": [\"Request declined\", \"Your request to borrow \" + loan.toolName + \" (\" + dates + \") was declined.\"],\n  \"loan.cancelled\": [\"Request cancelled\", \"A request to borrow your \" + loan.toolName + \" (\" + dates + \") was cancelled.\"],\n  \"loan.returned\": [\"Return confirmed\", \"Thanks for returning \" + loan.toolName + \".\"],\n};\nconst [subject, text] = messages[eventType] ?? [\"LendLoop update\", \"There is an update on \" + loan.toolName + \".\"];\nconst notification = {\n  channel: \"mock\",\n  to: recipient.email ?? \"user:\" + recipient.id,\n  subject,\n  text: \"Hi \" + recipient.name + \", \" + text,\n};\nconsole.log(\"[lendloop] notification\", JSON.stringify({ eventId, eventType, ...notification }));\nreturn [{ json: { eventId, eventType, notification } }];"
+        "jsCode": "// Mock channel: the message is written to the execution log and n8n stdout.\n// Swap this node for Email / Slack / Discord; it only needs recipient + text.\nconst { eventId, event } = $input.first().json;\nconst { recipient, loan, eventType } = event;\nconst dates = loan.startDate === loan.endDate ? loan.startDate : loan.startDate + \" to \" + loan.endDate;\nconst messages = {\n  \"loan.requested\": [\"New borrow request\", \"a neighbor asked to borrow your \" + loan.toolName + \" (\" + dates + \"). Approve or decline it under Incoming requests.\"],\n  \"loan.approved\": [\"Request approved\", \"your request to borrow \" + loan.toolName + \" (\" + dates + \") was approved.\"],\n  \"loan.declined\": [\"Request declined\", \"your request to borrow \" + loan.toolName + \" (\" + dates + \") was declined.\"],\n  \"loan.cancelled\": [\"Request cancelled\", \"a request to borrow your \" + loan.toolName + \" (\" + dates + \") was cancelled.\"],\n  \"loan.returned\": [\"Return confirmed\", \"thanks for returning \" + loan.toolName + \".\"],\n};\nconst [subject, text] = messages[eventType] ?? [\"LendLoop update\", \"there is an update on \" + loan.toolName + \".\"];\nconst notification = {\n  channel: \"mock\",\n  to: recipient.email ?? \"user:\" + recipient.id,\n  subject,\n  text: \"Hi \" + recipient.name + \", \" + text,\n};\nconsole.log(\"[lendloop] notification\", JSON.stringify({ eventId, eventType, ...notification }));\nreturn [{ json: { eventId, eventType, notification } }];"
       },
-      "id": "d2a77dd7-a951-42e0-964b-73ae073755d4",
+      "id": "f1288cd7-e2f8-43e9-b231-acb52a67a334",
       "name": "Send notification (mock)",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -187,7 +187,7 @@
       "parameters": {
         "jsCode": "// Idempotency on the receiving side: Convex retries until it gets a 2xx, so a\n// redelivered event must not notify twice. Static data persists for active workflows.\nconst { eventId } = $input.first().json;\ntry {\n  const data = $getWorkflowStaticData(\"global\");\n  const seen = data.seenEventIds ?? [];\n  if (!seen.includes(eventId)) seen.push(eventId);\n  data.seenEventIds = seen.slice(-1000);\n} catch (error) {\n  console.warn(\"[lendloop] could not record event id\", error.message);\n}\nreturn $input.all();"
       },
-      "id": "dda16655-8b81-4d96-832f-2a1a47d98366",
+      "id": "0c02068c-d930-4284-92af-a0fe05b64278",
       "name": "Remember event id",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -204,7 +204,7 @@
           "responseCode": 200
         }
       },
-      "id": "47deb237-837b-41ec-b3b6-504789e08f24",
+      "id": "35894cdf-c470-47c3-a2bf-0e3b70ad217f",
       "name": "Acknowledge (200)",
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
